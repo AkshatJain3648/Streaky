@@ -472,8 +472,10 @@ const base=render;render=()=>{base();const box=$('done'),q=$('s').value;
  const l=S.tasks.filter(t=>t.done&&(view=='Today'?t.doneOn==today():view=='Inbox'?t.project=='Inbox':view[0]=='#'?'#'+t.project==view:false)).sort((a,b)=>String(b.doneOn).localeCompare(String(a.doneOn)));
  box.hidden=!!q||!l.length;box.firstChild.textContent=(view=='Today'?'Completed today':'Completed')+' ('+l.length+')';
  box.lastChild.innerHTML=l.map(t=>`<li><button class="c p${t.p}" data-done="${t.id}" aria-label="Mark as not done"></button><div class="t" data-edit="${t.id}">${esc(t.title)}</div><button class="x" data-del="${t.id}" aria-label="Delete">✕</button></li>`).join('');
- $('nav').insertAdjacentHTML('beforeend','<p id="ver">Streaky version 9</p>')};
+ $('nav').insertAdjacentHTML('beforeend','<p id="ver">Streaky version 11</p>')};
 addEventListener('storage',e=>{if(e.key==KEY&&e.newValue){S=Object.assign(S,JSON.parse(e.newValue));render()}});
 render()}
 </script>
+<style>header{background:color-mix(in oklab,var(--bg) 60%,transparent);-webkit-backdrop-filter:blur(16px);backdrop-filter:blur(16px)}@media(min-width:900px){header{background:none;-webkit-backdrop-filter:none;backdrop-filter:none;position:static}}</style>
+<style>@media(min-width:900px){main header{position:absolute!important;top:18px;right:24px;margin:0!important;padding:0!important;background:none!important;z-index:6}main{padding-top:40px!important}#hi{margin-top:0!important}}@media(max-width:899px){main header{background:var(--bg);-webkit-backdrop-filter:none;backdrop-filter:none}body{background-image:none}}</style>
 </body></html>
