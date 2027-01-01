@@ -75,7 +75,7 @@ function render(){
 function auth(){return new Promise((ok,no)=>{
  if(!S.cid)return no(Error('Tap "Set up Google" first.'));
  if(!window.google)return no(Error('Google sign-in has not loaded. Check your connection.'));
- google.accounts.oauth2.initTokenClient({client_id:S.cid,scope:'https://www.googleapis.com/auth/calendar.events https://www.googleapis.com/auth/drive.appdata',callback:r=>r.access_token?ok(keep(r.access_token)):no(Error('Sign-in failed.')),error_callback:()=>no(Error('Sign-in closed or blocked.'))}).requestAccessToken()})}
+ google.accounts.oauth2.initTokenClient({client_id:S.cid,scope:'https://www.googleapis.com/auth/calendar.events',callback:r=>r.access_token?ok(token=r.access_token):no(Error('Sign-in failed.')),error_callback:()=>no(Error('Sign-in closed or blocked.'))}).requestAccessToken()})}
 async function api(path,method='GET',body){
  const r=await fetch('https://www.googleapis.com/calendar/v3/calendars/primary/events'+path,{method,headers:{Authorization:'Bearer '+token,'Content-Type':'application/json'},body:body&&JSON.stringify(body)});
  if(r.status==404||r.status==410)return null;
@@ -141,7 +141,8 @@ async function alerts(){if(window.Notification?.permission!='granted')return;
 setInterval(alerts,30000);
 if(DEMO){if(!S.tasks.length){S.tasks=['Optics revision today 5pm p1 #JEE','Solve 20 integration questions today p2 #JEE','Gym tomorrow 7am every day','Organic chemistry notes tomorrow p3 #JEE'].map(parse);S.days={[add(today(),-1)]:2,[add(today(),-2)]:1,[add(today(),-3)]:3}}}else navigator.serviceWorker?.register('sw.js');
 render();alerts();
-</script><style>
+</script><script src="config.js"></script>
+<style>
 :root{--bg:oklch(17% .035 290);--up:oklch(23% .05 290);--line:oklch(33% .06 290);--pop:oklch(88% .2 125);--vio:oklch(68% .2 295)}
 h1{background:linear-gradient(90deg,var(--ink),var(--vio));-webkit-background-clip:text;background-clip:text;color:transparent}
 #hi{color:var(--pop);font-weight:600;margin-top:24px}#hi+h1{margin-top:0}
@@ -344,37 +345,46 @@ const baseSubmit=form.onsubmit;form.onsubmit=e=>{const t=parse(title.value);if(t
  title.value=t.title;F.date.value=t.date;F.time.value=t.time;F.p.value=t.p<4?t.p:'';F.every.value=t.every;F.project.value=t.project!='Inbox'?t.project:!editing&&view[0]=='#'?view.slice(1):''}
  baseSubmit(e)}}
 </script>
+<style>
+#auth{margin:0;width:100%;max-width:none;height:100dvh;max-height:none;border:0;border-radius:0;background:var(--bg);display:none;place-content:center}#auth[open]{display:grid}
+#auth form{display:grid;gap:12px;width:min(340px,86vw);text-align:center}#auth img{margin:auto;border-radius:16px}#nav .n{float:right;opacity:.6;margin-left:12px}#navadd{display:none}
+@media(min-width:900px){
+body{padding-left:280px!important}nav{transform:none!important;visibility:visible!important;width:280px!important;border-right:1px solid var(--line)}
+#burger,#plus,#scrim,#toMe,.grab{display:none!important}#navadd{display:block;color:var(--ink);font-weight:600;margin-bottom:10px}
+main{max-width:820px;padding:24px 48px 80px}header{margin:0;justify-content:flex-end}header>img,header>b{display:none}
+#list li{background:none;border-radius:0;border-bottom:1px solid var(--line);margin:0;padding:11px 4px}#list .x{opacity:0}#list li:hover .x,#list .x:focus-visible{opacity:1}
+#toast{left:304px!important}#sheet,#me{margin:auto!important}#me{height:auto!important;max-height:86dvh!important;border-radius:20px!important;border:1px solid var(--line)}}
+</style>
 <script>
-var keep=t=>{token=t;try{localStorage['streaky-token']=JSON.stringify([t,Date.now()+33e5])}catch{}return t};
-if(!DEMO){
-const G='https://www.googleapis.com/';
-async function drive(path,o={}){const r=await fetch(G+path,{...o,headers:{Authorization:'Bearer '+token,'Content-Type':'application/json'}});
- if(r.status==401){token='';delete localStorage['streaky-token']}
- if(!r.ok)throw Error('Drive error '+r.status+'. Check that the Drive API is enabled, then log in again.');return r.json()}
+{const base=render;render=()=>{base();const d=today();
+ for(const b of $('nav').querySelectorAll('[data-v]')){const v=b.dataset.v,n=S.tasks.filter(t=>!t.done&&(v=='Today'?t.date&&t.date<=d:v=='Upcoming'?t.date>d:v=='Inbox'?t.project=='Inbox':'#'+t.project==v)).length;if(n)b.insertAdjacentHTML('beforeend',`<span class="n">${n}</span>`)}
+ $('nav').insertAdjacentHTML('afterbegin','<button id="navadd" data-a="add">＋ Add task</button>')};render()}
+if(!DEMO&&window.STREAKY?.url&&STREAKY.key){
+const {url,key}=STREAKY;let sess=null,working=false,again;try{sess=JSON.parse(localStorage['streaky-session'])}catch{}
+const keepS=j=>{sess=j&&{access:j.access_token,refresh:j.refresh_token,id:j.user.id};if(sess)localStorage['streaky-session']=JSON.stringify(sess);else delete localStorage['streaky-session']};
+async function call(path,body,extra={},retry=true){const r=await fetch(url.replace(/\/$/,'')+path,{method:body?'POST':'GET',headers:{apikey:key,'Content-Type':'application/json',...(sess&&{Authorization:'Bearer '+sess.access}),...extra},body:body&&JSON.stringify(body)});
+ if(r.status==401&&sess&&retry){const t=sess.refresh;sess=null;try{keepS(await call('/auth/v1/token?grant_type=refresh_token',{refresh_token:t},{},false))}catch{keepS(null);gate.showModal();throw Error('Please log in again.')}return call(path,body,extra,false)}
+ const text=await r.text(),j=text?JSON.parse(text):null;if(!r.ok)throw Error(j?.msg||j?.message||j?.error_description||'Error '+r.status);return j}
 const pack=()=>({tasks:Object.fromEntries(S.tasks.map(t=>[t.id,t])),log:Object.fromEntries((S.log||[]).map(x=>[x.id+x.day,x])),days:S.days||{},me:Object.fromEntries(['name','photo','goal','wgoal'].filter(k=>S[k]).map(k=>[k,S[k]]))});
-function merge(b,l,r,count){const out={};for(const k of new Set([...Object.keys(l),...Object.keys(r)])){
- const B=JSON.stringify(b[k]),L=JSON.stringify(l[k]),R=JSON.stringify(r[k]);
+function merge(b,l,r,count){const out={};for(const k of new Set([...Object.keys(l),...Object.keys(r)])){const B=JSON.stringify(b[k]),L=JSON.stringify(l[k]),R=JSON.stringify(r[k]);
  let v=L===B?r[k]:l[k];if(count&&L!==B&&R!==B)v=Math.max(0,(l[k]||0)+(r[k]||0)-(b[k]||0));if(v!==undefined)out[k]=v}return out}
-let working=false,again;
-async function cloud(){if(working||!token)return false;working=true;let ok=false;
- try{let id=(await drive("drive/v3/files?spaces=appDataFolder&q=name='streaky.json'&fields=files(id)")).files[0]?.id;
-  const remote=id?await drive(`drive/v3/files/${id}?alt=media`):{tasks:{},log:{},days:{},me:{}};
-  if(!id)id=(await drive('drive/v3/files',{method:'POST',body:JSON.stringify({name:'streaky.json',parents:['appDataFolder']})})).id;
-  const base=S.base||{tasks:{},log:{},days:{},me:{}},local=pack(),m={};
+const empty=()=>({tasks:{},log:{},days:{},me:{}});
+async function cloud(){if(working||!sess)return false;working=true;let ok=false;
+ try{const remote=(await call('/rest/v1/data?select=doc'))[0]?.doc||empty(),base=S.base||empty(),local=pack(),m={};
   for(const k in local)m[k]=merge(base[k],local[k],remote[k]||{},k=='days');
-  await drive(`upload/drive/v3/files/${id}?uploadType=media`,{method:'PATCH',body:JSON.stringify(m)});
-  const now=pack(),final={};for(const k in now)final[k]=merge(local[k],now[k],m[k],k=='days');
-  S.tasks=Object.values(final.tasks);S.log=Object.values(final.log);S.days=final.days;Object.assign(S,final.me);S.base=m;S.in=true;save();ok=true;render();say('Saved to your Google account.')}
- catch(e){say(e.message)}
- working=false;return ok}
-const b=document.createElement('button');b.id='log';$('set').prepend(b);
-const label=()=>b.textContent=!S.in?'Log in with Google':token?'Log out':'Reconnect Google';
-b.onclick=async()=>{try{const out=S.in&&token;if(!token)await auth();if(!await cloud())return label();
- if(out){if(!confirm('Log out and remove your data from this device? It stays in your Google Drive.'))return;const cid=S.cid;localStorage[KEY]=JSON.stringify({cid});delete localStorage['streaky-token'];location.reload()}label()}catch(e){say(e.message)}};
-const base=render;render=()=>{base();label();if(S.in&&token&&JSON.stringify(pack())!=JSON.stringify(S.base)){clearTimeout(again);again=setTimeout(cloud,2000)}};
-try{const [t,end]=JSON.parse(localStorage['streaky-token']);if(end>Date.now())token=t}catch{}
-render();cloud();
-document.addEventListener('visibilitychange',()=>{if(!document.hidden&&S.in)cloud()});
-if(S.in&&!token)say('Tap your profile icon, then Settings, then Reconnect Google to sync.')}
+  await call('/rest/v1/data',{id:sess.id,doc:m},{Prefer:'resolution=merge-duplicates'});
+  const now=pack(),f={};for(const k in now)f[k]=merge(local[k],now[k],m[k],k=='days');
+  S.tasks=Object.values(f.tasks);S.log=Object.values(f.log);S.days=f.days;Object.assign(S,f.me);S.base=m;save();ok=true;render()}
+ catch(e){say(e.message)}working=false;return ok}
+document.body.insertAdjacentHTML('beforeend','<dialog id="auth"><form><img src="icon-192.png" width="72" height="72" alt=""><h2>Streaky</h2><input name="u" placeholder="Username" autocomplete="username" pattern="[A-Za-z0-9_]{3,20}" title="3 to 20 letters, numbers or _" required><input name="pw" type="password" placeholder="Password" autocomplete="current-password" minlength="6" required><button class="go" value="in">Log in</button><button value="up">Create account</button><p></p></form></dialog>');
+const gate=$('auth'),msg=gate.querySelector('p');gate.addEventListener('cancel',e=>e.preventDefault());
+gate.querySelector('form').onsubmit=async e=>{e.preventDefault();const f=e.target,body={email:f.u.value.toLowerCase()+'@streaky.app',password:f.pw.value};msg.textContent='Please wait…';
+ try{const j=await call(e.submitter?.value=='up'?'/auth/v1/signup':'/auth/v1/token?grant_type=password',body);if(!j.access_token)throw Error('Turn off email confirmation in Supabase, then try again.');
+  keepS(j);if(S.owner&&S.owner!=j.user.id){S.tasks=[];S.log=[];S.days={};delete S.base}S.owner=j.user.id;if(!S.name)S.name=f.u.value;save();await cloud();render();f.reset();msg.textContent='';gate.close()}catch(x){msg.textContent=x.message}};
+const out=document.createElement('button');out.textContent='Log out';$('set').append(out);
+out.onclick=async()=>{if(!await cloud())return;if(!confirm('Log out and clear this device? Your account keeps the data.'))return;localStorage[KEY]=JSON.stringify({cid:S.cid});keepS(null);location.reload()};
+const base=render;render=()=>{base();if(sess&&JSON.stringify(pack())!=JSON.stringify(S.base)){clearTimeout(again);again=setTimeout(cloud,2000)}};
+if(sess){render();cloud()}else gate.showModal();
+document.addEventListener('visibilitychange',()=>{if(!document.hidden)cloud()})}
 </script>
 </body></html>
