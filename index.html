@@ -399,4 +399,21 @@ addEventListener('keydown',e=>{const k=e.key.toLowerCase(),busyUI=document.query
  if(k=='/'){e.preventDefault();$('s').focus()}else if(view_){view=view_;$('s').value='';render()}else if(k=='z'&&$('toast').style.display=='flex')document.querySelector('[data-a=undo]').click();else if(k=='?')$('keys').showModal()});
 $('keys').onclick=()=>$('keys').close()}
 </script>
+<style>#mic{grid-column:1/-1}#mic.on{border-color:#ef4444;color:#ef4444}</style>
+<script>
+{const SR=window.SpeechRecognition||window.webkitSpeechRecognition,title=F.title,b=document.createElement('button');b.type='button';b.id='mic';b.textContent='🎤 Speak task';$('seen').after(b);
+const N={one:1,won:1,first:1,two:2,to:2,too:2,second:2,three:3,third:3,four:4,for:4,fourth:4};
+const spoken=s=>{s=' '+s.trim().replace(/[.?!]+$/,'')+' ';
+ s=s.replace(/^ (?:(?:add|create|new) )?(?:a )?task /i,' ').replace(/\b([ap])\.\s?m\.?/gi,'$1m').replace(/(\d)\s+([ap]m)\b/gi,'$1$2').replace(/\s*o'?clock\b/gi,'')
+ .replace(/\b(?:with )?priority\s*(?:number )?([1-4]|one|won|first|two|to|too|second|three|third|four|for|fourth)\b/i,(_,n)=>'!'+(N[n.toLowerCase()]||n))
+ .replace(/\b(?:in |under )?(?:category|project|hashtag)\s+([\p{L}\p{N}_-]+)/iu,(_,w)=>{const old=S.tasks.map(t=>t.project).find(p=>p.toLowerCase()==w.toLowerCase());return'#'+(old||w[0].toUpperCase()+w.slice(1))});
+ return s.replace(/\s+/g,' ').trim()+' '};
+let rec=null;const idle=()=>{rec=null;b.className='';b.textContent='🎤 Speak task'};
+if(!SR)b.hidden=true;
+b.onclick=()=>{if(rec)return rec.stop();rec=new SR();rec.lang='en-IN';
+ rec.onresult=e=>{title.value=spoken(e.results[0][0].transcript);title.dispatchEvent(new Event('input'))};
+ rec.onerror=e=>{$('seen').textContent=e.error=='not-allowed'?'Allow microphone access for this site, then try again.':e.error=='network'?'Voice input needs an internet connection.':'Did not catch that. Tap the mic and try again.'};
+ rec.onend=idle;b.className='on';b.textContent='Listening… tap to stop';try{rec.start()}catch{idle()}};
+$('sheet').addEventListener('close',()=>rec?.abort())}
+</script>
 </body></html>
