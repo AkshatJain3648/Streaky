@@ -367,8 +367,9 @@ const keepS=j=>{sess=j&&{access:j.access_token,refresh:j.refresh_token,id:j.user
 async function call(path,body,extra={},retry=true){const r=await fetch(url.replace(/\/$/,'')+path,{method:body?'POST':'GET',headers:{apikey:key,'Content-Type':'application/json',...(sess&&{Authorization:'Bearer '+sess.access}),...extra},body:body&&JSON.stringify(body)});
  if(r.status==401&&sess&&retry){const t=sess.refresh;sess=null;try{keepS(await call('/auth/v1/token?grant_type=refresh_token',{refresh_token:t},{},false))}catch{keepS(null);gate.showModal();throw Error('Please log in again.')}return call(path,body,extra,false)}
  const text=await r.text(),j=text?JSON.parse(text):null;if(!r.ok)throw Error(j?.msg||j?.message||j?.error_description||'Error '+r.status);return j}
-const pack=()=>({tasks:Object.fromEntries(S.tasks.map(t=>[t.id,t])),log:Object.fromEntries((S.log||[]).map(x=>[x.id+x.day,x])),days:S.days||{},me:Object.fromEntries(['name','photo','goal','wgoal'].filter(k=>S[k]).map(k=>[k,S[k]]))});
-function merge(b,l,r,count){const out={};for(const k of new Set([...Object.keys(l),...Object.keys(r)])){const B=JSON.stringify(b[k]),L=JSON.stringify(l[k]),R=JSON.stringify(r[k]);
+const stable=o=>JSON.stringify(o,(k,v)=>v&&typeof v=='object'&&!Array.isArray(v)?Object.fromEntries(Object.entries(v).sort()):v);
+const pack=()=>structuredClone({tasks:Object.fromEntries(S.tasks.map(t=>[t.id,t])),log:Object.fromEntries((S.log||[]).map(x=>[x.id+x.day,x])),days:S.days||{},me:Object.fromEntries(['name','photo','goal','wgoal'].filter(k=>S[k]).map(k=>[k,S[k]]))});
+function merge(b,l,r,count){const out={};for(const k of new Set([...Object.keys(l),...Object.keys(r)])){const B=stable(b[k]),L=stable(l[k]),R=stable(r[k]);
  let v=L===B?r[k]:l[k];if(count&&L!==B&&R!==B)v=Math.max(0,(l[k]||0)+(r[k]||0)-(b[k]||0));if(v!==undefined)out[k]=v}return out}
 const empty=()=>({tasks:{},log:{},days:{},me:{}});
 async function cloud(){if(working||!sess)return false;working=true;let ok=false;
@@ -376,7 +377,7 @@ async function cloud(){if(working||!sess)return false;working=true;let ok=false;
   for(const k in local)m[k]=merge(base[k],local[k],remote[k]||{},k=='days');
   await call('/rest/v1/data',{id:sess.id,doc:m},{Prefer:'resolution=merge-duplicates'});
   const now=pack(),f={};for(const k in now)f[k]=merge(local[k],now[k],m[k],k=='days');
-  S.tasks=Object.values(f.tasks);S.log=Object.values(f.log);S.days=f.days;Object.assign(S,f.me);S.base=m;save();ok=true;render()}
+  S.tasks=Object.values(f.tasks);S.log=Object.values(f.log);S.days=f.days;Object.assign(S,f.me);S.base=structuredClone(m);save();ok=true;render()}
  catch(e){say(e.message)}working=false;return ok}
 document.body.insertAdjacentHTML('beforeend','<dialog id="auth"><form><img src="icon-192.png" width="72" height="72" alt=""><h2>Streaky</h2><input name="u" placeholder="Username" autocomplete="username" pattern="[A-Za-z0-9_]{3,20}" title="3 to 20 letters, numbers or _" required><input name="pw" type="password" placeholder="Password" autocomplete="current-password" minlength="6" required><button class="go" value="in">Log in</button><button value="up">Create account</button><p></p></form></dialog>');
 const gate=$('auth'),msg=gate.querySelector('p');gate.addEventListener('cancel',e=>e.preventDefault());
@@ -385,7 +386,7 @@ gate.querySelector('form').onsubmit=async e=>{e.preventDefault();const f=e.targe
   keepS(j);if(S.owner&&S.owner!=j.user.id){S.tasks=[];S.log=[];S.days={};delete S.base}S.owner=j.user.id;if(!S.name)S.name=f.u.value;save();await cloud();render();f.reset();msg.textContent='';gate.close()}catch(x){msg.textContent=x.message}};
 const out=document.createElement('button');out.textContent='Log out';$('set').append(out);
 out.onclick=async()=>{if(!await cloud())return;if(!confirm('Log out and clear this device? Your account keeps the data.'))return;localStorage[KEY]=JSON.stringify({cid:S.cid});keepS(null);location.reload()};
-const base=render;render=()=>{base();if(sess&&JSON.stringify(pack())!=JSON.stringify(S.base)){clearTimeout(again);again=setTimeout(cloud,2000)}};
+const base=render;render=()=>{base();if(sess&&stable(pack())!=stable(S.base)){clearTimeout(again);again=setTimeout(cloud,2000)}};
 if(sess){render();cloud()}else gate.showModal();
 document.addEventListener('visibilitychange',()=>{if(!document.hidden)cloud()})}
 </script>
@@ -451,4 +452,17 @@ setInterval(()=>{if(!on||active||document.hidden||document.querySelector('dialog
  x.onend=()=>{if(x==w)w=null};try{x.start()}catch{w=null}},1000)}
 }
 </script>
+<style>
+body{background-image:radial-gradient(900px 420px at 70% -10%,color-mix(in oklab,var(--vio) 14%,transparent),transparent);background-attachment:fixed}
+#list li,#cal li,.card,nav button,header button,#s,#themes button{transition:transform .2s var(--out),background-color .2s,border-color .2s,box-shadow .2s,padding .2s}
+#list li{background:color-mix(in oklab,var(--up) 70%,transparent);border:1px solid transparent;border-radius:14px;margin:6px 0;padding:13px 14px}
+.c{display:grid;place-items:center;transition:transform .2s var(--out),box-shadow .2s}.c::after{content:'✓';font-size:13px;opacity:0;transition:opacity .15s}
+#s:focus,input:focus{border-color:var(--vio);box-shadow:0 0 0 4px color-mix(in oklab,var(--vio) 22%,transparent);outline:0}
+h1{letter-spacing:-.04em}#navadd{background:var(--ink);color:var(--bg)!important;text-align:center!important}
+@media(hover:hover){#list li:hover{transform:translateY(-2px);border-color:var(--line);background:var(--up);box-shadow:0 10px 26px #0005}
+.c:hover{transform:scale(1.18);box-shadow:0 0 0 5px #ffffff14}.c:hover::after{opacity:1}
+nav button:hover{background:var(--line);color:var(--ink);transform:translateX(4px)}nav .on:hover{background:var(--vio);color:var(--on)}#navadd:hover{background:var(--ink);transform:translateY(-1px);box-shadow:0 8px 20px #0006}
+header button:hover{transform:scale(1.08)}.card:hover{transform:translateY(-2px);box-shadow:0 10px 26px #0004}#themes button:hover{transform:translateY(-2px);border-color:var(--ink)}
+.x{transition:opacity .15s,color .15s}.x:hover{color:#ef4444}.go:hover,#set button:hover{filter:brightness(1.12)}}
+</style>
 </body></html>
