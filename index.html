@@ -399,7 +399,7 @@ addEventListener('keydown',e=>{const k=e.key.toLowerCase(),busyUI=document.query
  if(k=='/'){e.preventDefault();$('s').focus()}else if(view_){view=view_;$('s').value='';render()}else if(k=='z'&&$('toast').style.display=='flex')document.querySelector('[data-a=undo]').click();else if(k=='?')$('keys').showModal()});
 $('keys').onclick=()=>$('keys').close()}
 </script>
-<style>#mic{grid-column:1/-1}#mic.on{border-color:#ef4444;color:#ef4444}</style>
+<style>#vfab{position:fixed;right:22px;bottom:calc(92px + env(safe-area-inset-bottom));width:48px;height:48px;border-radius:16px;padding:0;font-size:20px}@media(min-width:900px){#vfab{display:none}}#mic{grid-column:1/-1}#mic.on{border-color:#ef4444;color:#ef4444}</style>
 <script>
 {const SR=window.SpeechRecognition||window.webkitSpeechRecognition,title=F.title,b=document.createElement('button');b.type='button';b.id='mic';b.textContent='🎤 Speak task';$('seen').after(b);
 const N={one:1,won:1,first:1,two:2,to:2,too:2,second:2,three:3,third:3,four:4,for:4,fourth:4};
@@ -408,12 +408,24 @@ const spoken=s=>{s=' '+s.trim().replace(/[.?!]+$/,'')+' ';
  .replace(/\b(?:with )?priority\s*(?:number )?([1-4]|one|won|first|two|to|too|second|three|third|four|for|fourth)\b/i,(_,n)=>'!'+(N[n.toLowerCase()]||n))
  .replace(/\b(?:in |under )?(?:category|project|hashtag)\s+([\p{L}\p{N}_-]+)/iu,(_,w)=>{const old=S.tasks.map(t=>t.project).find(p=>p.toLowerCase()==w.toLowerCase());return'#'+(old||w[0].toUpperCase()+w.slice(1))});
  return s.replace(/\s+/g,' ').trim()+' '};
-let rec=null;const idle=()=>{rec=null;b.className='';b.textContent='🎤 Speak task'};
-if(!SR)b.hidden=true;
-b.onclick=()=>{if(rec)return rec.stop();rec=new SR();rec.lang='en-IN';
- rec.onresult=e=>{title.value=spoken(e.results[0][0].transcript);title.dispatchEvent(new Event('input'))};
- rec.onerror=e=>{$('seen').textContent=e.error=='not-allowed'?'Allow microphone access for this site, then try again.':e.error=='network'?'Voice input needs an internet connection.':'Did not catch that. Tap the mic and try again.'};
- rec.onend=idle;b.className='on';b.textContent='Listening… tap to stop';try{rec.start()}catch{idle()}};
-$('sheet').addEventListener('close',()=>rec?.abort())}
+let rec=null,active=false,heard='',part='',typed='',quiet;
+const idle=()=>{active=false;clearTimeout(quiet);b.className='';b.textContent='🎤 Speak task (V)'};
+const stop=()=>{idle();rec?.stop()};
+const wait=()=>{clearTimeout(quiet);quiet=setTimeout(stop,15000)};
+function listen(){rec=new SR();const me=rec;rec.lang='en-IN';rec.interimResults=true;rec.continuous=!/Android/i.test(navigator.userAgent);
+ rec.onresult=e=>{if(me!=rec||!$('sheet').open)return;part=[...e.results].map(r=>r[0].transcript.trim()).join(' ');
+  let all=(heard+' '+part).trim();const done=/\bsave task[.!]?$/i.test(all)&&e.results[e.results.length-1].isFinal;all=all.replace(/\s*\bsave task[.!]?$/i,'');
+  title.value=(typed+spoken(all)).replace(/^\s+/,'');title.dispatchEvent(new Event('input'));wait();if(done){stop();$('f').requestSubmit()}};
+ rec.onerror=e=>{if(e.error=='no-speech'||e.error=='aborted')return;idle();$('seen').textContent=e.error=='not-allowed'?'Allow microphone access for this site, then try again.':e.error=='network'?'Voice input needs an internet connection.':'Microphone problem: '+e.error};
+ rec.onend=()=>{if(me!=rec)return;heard=(heard+' '+part).trim();part='';if(active&&$('sheet').open)setTimeout(()=>{if(active&&me==rec)listen()},150);else idle()};
+ try{rec.start()}catch{idle()}}
+function start(){if(!SR)return;if(!$('sheet').open){if(document.querySelector('dialog[open]'))return;openSheet()}
+ active=true;heard=part='';typed=title.value.trim()?title.value.trim()+' ':'';b.className='on';b.textContent='Listening… press V or tap to stop';title.focus();wait();listen()}
+b.onclick=()=>active?stop():start();idle();
+if(!SR)b.hidden=true;else{const f=document.createElement('button');f.id='vfab';f.textContent='🎤';f.setAttribute('aria-label','Speak a task');f.onclick=start;document.body.append(f)}
+addEventListener('keydown',e=>{if(e.key.toLowerCase()!='v'||e.ctrlKey||e.metaKey||e.altKey||e.repeat)return;
+ if(active){e.preventDefault();return stop()}if(/INPUT|SELECT|TEXTAREA/.test(e.target.tagName))return;e.preventDefault();start()});
+$('sheet').addEventListener('close',()=>{idle();const r=rec;rec=null;r?.abort()});
+$('keys')?.querySelector('p').insertAdjacentHTML('beforeend','<br>V: speak a task (V again to stop)')}
 </script>
 </body></html>
