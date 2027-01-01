@@ -426,6 +426,29 @@ if(!SR)b.hidden=true;else{const f=document.createElement('button');f.id='vfab';f
 addEventListener('keydown',e=>{if(e.key.toLowerCase()!='v'||e.ctrlKey||e.metaKey||e.altKey||e.repeat)return;
  if(active){e.preventDefault();return stop()}if(/INPUT|SELECT|TEXTAREA/.test(e.target.tagName))return;e.preventDefault();start()});
 $('sheet').addEventListener('close',()=>{idle();const r=rec;rec=null;r?.abort()});
-$('keys')?.querySelector('p').insertAdjacentHTML('beforeend','<br>V: speak a task (V again to stop)')}
+if(SR){let on=false,w=null;try{on=localStorage['streaky-wake']=='1'}catch{}
+ const t=document.createElement('button'),show=()=>t.textContent='“Add todo” voice command: '+(on?'on':'off');show();$('set').append(t);
+ const halt=()=>{const r=w;w=null;r?.abort()};
+ const off=()=>{on=false;localStorage['streaky-wake']='0';show();halt();say('')};
+ t.onclick=()=>{if(on)return off();on=true;localStorage['streaky-wake']='1';show();say('Close this screen, then say “add todo”.')};
+ function wake(){w=new SR();const me=w;w.lang='en-IN';w.continuous=true;
+  w.onresult=e=>{if(me!=w)return;const r=e.results[e.results.length-1];if(!r.isFinal)return;const m=r[0].transcript.match(/\badd (?:a )?(?:to[ -]?do|task)\b(.*)/i);if(!m)return;halt();
+   let rest=m[1].trim();const done=/\bsave task[.!]?$/i.test(rest);rest=rest.replace(/\s*\bsave task[.!]?$/i,'');start();heard=rest;
+   if(rest){title.value=spoken(rest).trimStart();title.dispatchEvent(new Event('input'))}if(done&&rest){stop();$('f').requestSubmit()}};
+  w.onerror=e=>{if(e.error=='not-allowed'){off();say('Allow the microphone, then turn the voice command on again.')}};
+  w.onend=()=>{if(me==w)w=null};try{w.start();say('Listening for “add todo”.')}catch{w=null}}
+ setInterval(()=>{const free=on&&!active&&!document.hidden&&!document.querySelector('dialog[open]');if(free&&!w)wake();else if(!free&&w)halt()},1000)}
+$('keys')?.querySelector('p').insertAdjacentHTML('beforeend','<br>V: speak a task (V again to stop)')
+if(SR){let on=false,w=null;try{on=localStorage['streaky-wake']=='1'}catch{}
+const t=document.createElement('button');const lab=()=>t.textContent='“Hey todo” wake phrase: '+(on?'on':'off');lab();$('set').append(t);
+const halt=()=>{const x=w;w=null;x?.abort()};
+t.onclick=()=>{on=!on;try{localStorage['streaky-wake']=on?'1':'0'}catch{}lab();if(!on)halt()};
+setInterval(()=>{if(!on||active||document.hidden||document.querySelector('dialog[open]'))return halt();if(w)return;
+ const x=w=new SR();x.lang='en-IN';x.continuous=!/Android/i.test(navigator.userAgent);
+ x.onresult=e=>{if(x!=w)return;const r=e.results[e.results.length-1];if(!r.isFinal)return;const m=r[0].transcript.match(/\b(?:hey|hay)[, ]+(?:to[ -]?do|2 ?do)\b[,.!]?(.*)/i);if(!m)return;
+  halt();start();const rest=m[1].trim();if(rest&&active){heard=rest;title.value=spoken(rest);title.dispatchEvent(new Event('input'))}};
+ x.onerror=e=>{if(e.error=='not-allowed'){on=false;lab();say('Allow the microphone, then turn the wake phrase on again.')}};
+ x.onend=()=>{if(x==w)w=null};try{x.start()}catch{w=null}},1000)}
+}
 </script>
 </body></html>
