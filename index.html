@@ -214,7 +214,7 @@ for(const [i,b,l] of [[pi,pb,()=>P],[ei,eb,()=>R],[ji,jb,()=>projects().map(p=>[
 title.addEventListener('input',()=>{const m=title.value.slice(0,title.selectionStart).match(/(^|\s)([!#])([^\s!#]*)$/);if(!m)return hide();
  const q=m[3].toLowerCase(),mark=m[2];let l=mark=='!'?P.filter(x=>x[0].startsWith(q)):projects().filter(p=>p.toLowerCase().includes(q)).map(p=>[p,'# '+p]);
  if(mark=='#'&&q&&!projects().some(p=>p.toLowerCase()==q))l.push([m[3],'Create # '+m[3]]);
- show(l,v=>{const end=title.selectionStart,start=end-m[3].length-1;title.value=title.value.slice(0,start)+title.value.slice(end).trimStart();title.setSelectionRange(start,start);(mark=='!'?pi:ji).value=v;refresh();title.focus()},title)});
+ show(l,v=>{const end=title.selectionStart,start=end-m[3].length-1;const word=mark+v+' ';title.value=title.value.slice(0,start)+word+title.value.slice(end).trimStart();title.focus();title.setSelectionRange(start+word.length,start+word.length);title.dispatchEvent(new Event('input'))},title)});
 function choose(i){const x=items[i],f=pick;hide();f(x[0])}
 pop.onclick=e=>{const b=e.target.closest('[data-i]');if(b){e.stopPropagation();choose(+b.dataset.i)}};
 form.addEventListener('keydown',e=>{if(!items.length)return;const k=e.key;if(!/^(ArrowDown|ArrowUp|Enter|Tab|Escape)$/.test(k))return;e.preventDefault();e.stopPropagation();
@@ -386,5 +386,15 @@ out.onclick=async()=>{if(!await cloud())return;if(!confirm('Log out and clear th
 const base=render;render=()=>{base();if(sess&&JSON.stringify(pack())!=JSON.stringify(S.base)){clearTimeout(again);again=setTimeout(cloud,2000)}};
 if(sess){render();cloud()}else gate.showModal();
 document.addEventListener('visibilitychange',()=>{if(!document.hidden)cloud()})}
+</script>
+<style>#list .c.p1{border-color:#ef4444;background:#ef444426}#list .c.p2{border-color:#facc15;background:#facc1526}#list .c.p3{border-color:#3b82f6;background:#3b82f626}#list .c.p4{border-color:var(--mute);background:none}</style>
+<script>
+{document.body.insertAdjacentHTML('beforeend','<dialog id="keys"><b>Keyboard shortcuts</b><p>Ctrl/⌘ + K, or N: add task<br>/ : search<br>1: Today<br>2: Upcoming<br>3: Inbox<br>Z: undo, while the Undo bar shows<br>? : this list<br>Esc: close</p></dialog>');
+addEventListener('keydown',e=>{const k=e.key.toLowerCase(),busyUI=document.querySelector('dialog[open]'),typing=/INPUT|SELECT|TEXTAREA/.test(e.target.tagName);
+ if((e.ctrlKey||e.metaKey)&&k=='k'){e.preventDefault();if(!busyUI)openSheet();return}
+ if(e.ctrlKey||e.metaKey||e.altKey||busyUI||typing)return;
+ const view_={1:'Today',2:'Upcoming',3:'Inbox'}[k];
+ if(k=='/'){e.preventDefault();$('s').focus()}else if(view_){view=view_;$('s').value='';render()}else if(k=='z'&&$('toast').style.display=='flex')document.querySelector('[data-a=undo]').click();else if(k=='?')$('keys').showModal()});
+$('keys').onclick=()=>$('keys').close()}
 </script>
 </body></html>
