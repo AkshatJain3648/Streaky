@@ -75,7 +75,7 @@ function render(){
 function auth(){return new Promise((ok,no)=>{
  if(!S.cid)return no(Error('Tap "Set up Google" first.'));
  if(!window.google)return no(Error('Google sign-in has not loaded. Check your connection.'));
- google.accounts.oauth2.initTokenClient({client_id:S.cid,scope:'https://www.googleapis.com/auth/calendar.events',callback:r=>r.access_token?ok(token=r.access_token):no(Error('Sign-in failed.')),error_callback:()=>no(Error('Sign-in closed or blocked.'))}).requestAccessToken()})}
+ google.accounts.oauth2.initTokenClient({client_id:S.cid,scope:'https://www.googleapis.com/auth/calendar.events https://www.googleapis.com/auth/drive.appdata',callback:r=>r.access_token?ok(keep(r.access_token)):no(Error('Sign-in failed.')),error_callback:()=>no(Error('Sign-in closed or blocked.'))}).requestAccessToken()})}
 async function api(path,method='GET',body){
  const r=await fetch('https://www.googleapis.com/calendar/v3/calendars/primary/events'+path,{method,headers:{Authorization:'Bearer '+token,'Content-Type':'application/json'},body:body&&JSON.stringify(body)});
  if(r.status==404||r.status==410)return null;
@@ -343,5 +343,38 @@ const baseSubmit=form.onsubmit;form.onsubmit=e=>{const t=parse(title.value);if(t
  if(!editing&&t.time&&!typedDay&&new Date(t.date+'T'+t.time)<new Date())t.date=add(t.date,1);
  title.value=t.title;F.date.value=t.date;F.time.value=t.time;F.p.value=t.p<4?t.p:'';F.every.value=t.every;F.project.value=t.project!='Inbox'?t.project:!editing&&view[0]=='#'?view.slice(1):''}
  baseSubmit(e)}}
+</script>
+<script>
+var keep=t=>{token=t;try{localStorage['streaky-token']=JSON.stringify([t,Date.now()+33e5])}catch{}return t};
+if(!DEMO){
+const G='https://www.googleapis.com/';
+async function drive(path,o={}){const r=await fetch(G+path,{...o,headers:{Authorization:'Bearer '+token,'Content-Type':'application/json'}});
+ if(r.status==401){token='';delete localStorage['streaky-token']}
+ if(!r.ok)throw Error('Drive error '+r.status+'. Check that the Drive API is enabled, then log in again.');return r.json()}
+const pack=()=>({tasks:Object.fromEntries(S.tasks.map(t=>[t.id,t])),log:Object.fromEntries((S.log||[]).map(x=>[x.id+x.day,x])),days:S.days||{},me:Object.fromEntries(['name','photo','goal','wgoal'].filter(k=>S[k]).map(k=>[k,S[k]]))});
+function merge(b,l,r,count){const out={};for(const k of new Set([...Object.keys(l),...Object.keys(r)])){
+ const B=JSON.stringify(b[k]),L=JSON.stringify(l[k]),R=JSON.stringify(r[k]);
+ let v=L===B?r[k]:l[k];if(count&&L!==B&&R!==B)v=Math.max(0,(l[k]||0)+(r[k]||0)-(b[k]||0));if(v!==undefined)out[k]=v}return out}
+let working=false,again;
+async function cloud(){if(working||!token)return false;working=true;let ok=false;
+ try{let id=(await drive("drive/v3/files?spaces=appDataFolder&q=name='streaky.json'&fields=files(id)")).files[0]?.id;
+  const remote=id?await drive(`drive/v3/files/${id}?alt=media`):{tasks:{},log:{},days:{},me:{}};
+  if(!id)id=(await drive('drive/v3/files',{method:'POST',body:JSON.stringify({name:'streaky.json',parents:['appDataFolder']})})).id;
+  const base=S.base||{tasks:{},log:{},days:{},me:{}},local=pack(),m={};
+  for(const k in local)m[k]=merge(base[k],local[k],remote[k]||{},k=='days');
+  await drive(`upload/drive/v3/files/${id}?uploadType=media`,{method:'PATCH',body:JSON.stringify(m)});
+  const now=pack(),final={};for(const k in now)final[k]=merge(local[k],now[k],m[k],k=='days');
+  S.tasks=Object.values(final.tasks);S.log=Object.values(final.log);S.days=final.days;Object.assign(S,final.me);S.base=m;S.in=true;save();ok=true;render();say('Saved to your Google account.')}
+ catch(e){say(e.message)}
+ working=false;return ok}
+const b=document.createElement('button');b.id='log';$('set').prepend(b);
+const label=()=>b.textContent=!S.in?'Log in with Google':token?'Log out':'Reconnect Google';
+b.onclick=async()=>{try{const out=S.in&&token;if(!token)await auth();if(!await cloud())return label();
+ if(out){if(!confirm('Log out and remove your data from this device? It stays in your Google Drive.'))return;const cid=S.cid;localStorage[KEY]=JSON.stringify({cid});delete localStorage['streaky-token'];location.reload()}label()}catch(e){say(e.message)}};
+const base=render;render=()=>{base();label();if(S.in&&token&&JSON.stringify(pack())!=JSON.stringify(S.base)){clearTimeout(again);again=setTimeout(cloud,2000)}};
+try{const [t,end]=JSON.parse(localStorage['streaky-token']);if(end>Date.now())token=t}catch{}
+render();cloud();
+document.addEventListener('visibilitychange',()=>{if(!document.hidden&&S.in)cloud()});
+if(S.in&&!token)say('Tap your profile icon, then Settings, then Reconnect Google to sync.')}
 </script>
 </body></html>
