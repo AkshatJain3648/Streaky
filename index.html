@@ -62,7 +62,7 @@ function streak(){let d=today(),n=0;if(!S.days?.[d])d=add(d,-1);while(S.days?.[d
 function render(){
  const d=today(),q=$('s').value.toLowerCase();
  const views=['Today','Upcoming','Inbox',...new Set(S.tasks.filter(t=>t.project!='Inbox').map(t=>'#'+t.project)),'Done'];
- $('nav').innerHTML=views.map(v=>`<button data-v="${esc(v)}" class="${v==view?'on':''}">${esc(label(v))}</button>`).join('');
+ $('nav').innerHTML=views.map(v=>`<button data-v="${esc(v)}" class="${v==view?'on':''}">${esc(v=='Done'?'✅ Completed':label(v))}</button>`).join('');
  const list=S.tasks.filter(t=>q?t.title.toLowerCase().includes(q):view=='Done'?t.done:!t.done&&(view=='Today'?t.date&&t.date<=d:view=='Upcoming'?t.date>d:view=='Inbox'?t.project=='Inbox':'#'+t.project==view))
   .sort((a,b)=>(a.date||'9').localeCompare(b.date||'9')||a.p-b.p||a.time.localeCompare(b.time));
  $('h').textContent=q?'Search':label(view);
@@ -134,7 +134,7 @@ document.onclick=e=>{const d=e.target.closest('[data-v],[data-a],[data-done],[da
  if(a=='export'){const l=document.createElement('a');l.href=URL.createObjectURL(new Blob([JSON.stringify(S)]));l.download='streaky-backup.json';return l.click()}
  if(a=='import'){const i=document.createElement('input');i.type='file';i.onchange=async()=>{try{const x=JSON.parse(await i.files[0].text());if(!Array.isArray(x.tasks))throw 0;S=x;changed()}catch{say('That is not a Streaky backup.')}};return i.click()}
  if(edit)return openSheet(t);
- if(done){const li=d.closest('li');if(li.className=='going')return;li.className='going';return setTimeout(()=>finish(t),200)}
+ if(done){const li=d.closest('li');if(li.className=='going')return;li.className='going';return setTimeout(()=>finish(S.tasks.find(x=>x.id==t.id)||t),200)}
  if(del){undo=JSON.stringify(S);if(t.gid)S.trash.push(t.gid);S.tasks=S.tasks.filter(x=>x!==t);save();render();toast('Task deleted')}};
 document.onkeydown=e=>{if(e.key=='n'&&!e.ctrlKey&&!e.metaKey&&!/INPUT|SELECT/.test(e.target.tagName)&&!$('sheet').open){e.preventDefault();openSheet()}};
 async function alerts(){if(window.Notification?.permission!='granted')return;
@@ -465,4 +465,15 @@ nav button:hover{background:var(--line);color:var(--ink);transform:translateX(4p
 header button:hover{transform:scale(1.08)}.card:hover{transform:translateY(-2px);box-shadow:0 10px 26px #0004}#themes button:hover{transform:translateY(-2px);border-color:var(--ink)}
 .x{transition:opacity .15s,color .15s}.x:hover{color:#ef4444}.go:hover,#set button:hover{filter:brightness(1.12)}}
 </style>
+<style>#done summary{cursor:pointer;color:var(--mute);padding:14px 4px;list-style-position:inside}#done li{opacity:.6}#done .t{text-decoration:line-through}#done .c::after{opacity:1}#ver{margin:16px 10px 0;font-size:12px;color:var(--mute)}</style>
+<script>
+{$('list').insertAdjacentHTML('afterend','<details id="done"><summary></summary><ul></ul></details>');
+const base=render;render=()=>{base();const box=$('done'),q=$('s').value;
+ const l=S.tasks.filter(t=>t.done&&(view=='Today'?t.doneOn==today():view=='Inbox'?t.project=='Inbox':view[0]=='#'?'#'+t.project==view:false)).sort((a,b)=>String(b.doneOn).localeCompare(String(a.doneOn)));
+ box.hidden=!!q||!l.length;box.firstChild.textContent=(view=='Today'?'Completed today':'Completed')+' ('+l.length+')';
+ box.lastChild.innerHTML=l.map(t=>`<li><button class="c p${t.p}" data-done="${t.id}" aria-label="Mark as not done"></button><div class="t" data-edit="${t.id}">${esc(t.title)}</div><button class="x" data-del="${t.id}" aria-label="Delete">✕</button></li>`).join('');
+ $('nav').insertAdjacentHTML('beforeend','<p id="ver">Streaky version 9</p>')};
+addEventListener('storage',e=>{if(e.key==KEY&&e.newValue){S=Object.assign(S,JSON.parse(e.newValue));render()}});
+render()}
+</script>
 </body></html>
