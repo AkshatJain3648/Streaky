@@ -42,6 +42,8 @@ const today=()=>iso(new Date()),esc=s=>String(s).replace(/[&<>"]/g,c=>'&#'+c.cha
 const save=()=>{try{localStorage[KEY]=JSON.stringify(S)}catch{say('Could not save. Export a backup now.')}};
 const say=m=>$('msg').textContent=m;
 
+function em(n){if(/\p{Extended_Pictographic}/u.test(n))return'';const m=[['phys','⚛️'],['chem','🧪'],['math','📐'],['bio','🧬'],['eng','📖'],['jee|exam|test|mock','🎯'],['stud|school|class|revis','📚'],['cod|dev|program|app','💻'],['gym|fit|work.?out|health','🏋️'],['astro|jyotish','🔭'],['habit|routine','🔁'],['freelanc|work|job|office','💼'],['money|financ','💰'],['youtube|video','🎬'],['music','🎵'],['art|draw|design','🎨'],['shop|buy|grocer','🛒'],['home|family','🏠'],['travel|trip','✈️'],['discord|jgw','💬'],['inbox','📥']].find(([k])=>new RegExp('\\b('+k+')','i').test(n));return m?m[1]:'📁'}
+const tag=n=>(em(n)+' '+n).trim(),label=v=>v[0]=='#'?tag(v.slice(1)):v;
 function parse(text){
  const t={id:crypto.randomUUID(),p:4,project:'Inbox',date:'',time:'',every:'',done:false,dirty:true};
  const take=(re,fn)=>{const m=text.match(re);if(m){fn(m);text=text.replace(m[0],' ')}};
@@ -60,14 +62,14 @@ function streak(){let d=today(),n=0;if(!S.days?.[d])d=add(d,-1);while(S.days?.[d
 function render(){
  const d=today(),q=$('s').value.toLowerCase();
  const views=['Today','Upcoming','Inbox',...new Set(S.tasks.filter(t=>t.project!='Inbox').map(t=>'#'+t.project)),'Done'];
- $('nav').innerHTML=views.map(v=>`<button data-v="${esc(v)}" class="${v==view?'on':''}">${esc(v)}</button>`).join('');
+ $('nav').innerHTML=views.map(v=>`<button data-v="${esc(v)}" class="${v==view?'on':''}">${esc(label(v))}</button>`).join('');
  const list=S.tasks.filter(t=>q?t.title.toLowerCase().includes(q):view=='Done'?t.done:!t.done&&(view=='Today'?t.date&&t.date<=d:view=='Upcoming'?t.date>d:view=='Inbox'?t.project=='Inbox':'#'+t.project==view))
   .sort((a,b)=>(a.date||'9').localeCompare(b.date||'9')||a.p-b.p||a.time.localeCompare(b.time));
- $('h').textContent=q?'Search':view;
+ $('h').textContent=q?'Search':label(view);
  const n=S.days?.[d]||0,left=S.tasks.filter(t=>!t.done&&t.date&&t.date<=d).length;
  $('streak').textContent=`${streak()} day streak. ${n} done today, ${left} to go.`;
  $('week').innerHTML=[6,5,4,3,2,1,0].map(i=>`<i class="${S.days?.[add(d,-i)]?'hit':''}" title="${add(d,-i)}"></i>`).join('');
- $('list').innerHTML=list.map(t=>`<li class="${t.id==fresh?'new':''}"><button class="c p${t.p}" data-done="${t.id}" aria-label="Toggle done"></button><div class="t" data-edit="${t.id}">${esc(t.title)}<small class="${t.date&&t.date<d?'late':''}">${esc([t.date==d?'Today':t.date,t.time,t.every&&'every '+t.every,'#'+t.project].filter(Boolean).join(' '))}</small></div><button class="x" data-del="${t.id}" aria-label="Delete">✕</button></li>`).join('')||'<li><small>All clear. Tap + to add a task.</small></li>';
+ $('list').innerHTML=list.map(t=>`<li class="${t.id==fresh?'new':''}"><button class="c p${t.p}" data-done="${t.id}" aria-label="Toggle done"></button><div class="t" data-edit="${t.id}">${esc(t.title)}<small class="${t.date&&t.date<d?'late':''}">${esc([t.date==d?'Today':t.date,t.time,t.every&&'every '+t.every,tag(t.project)].filter(Boolean).join(' '))}</small></div><button class="x" data-del="${t.id}" aria-label="Delete">✕</button></li>`).join('')||'<li><small>All clear. Tap + to add a task.</small></li>';
  fresh='';
  const linked=new Set(S.tasks.map(t=>t.gid));
  $('cal').innerHTML=view=='Today'&&!q?events.filter(e=>!linked.has(e.id)).map(e=>`<li><div>${esc(e.summary||'Busy')}<small>Calendar ${e.start.dateTime?new Date(e.start.dateTime).toLocaleTimeString([],{timeStyle:'short'}):'all day'}</small></div></li>`).join(''):''}
@@ -208,12 +210,12 @@ const hide=()=>{items=[];draw()};
 const chips={};
 function chip(name,label){const old=F[name],i=document.createElement('input'),b=document.createElement('button');i.type='hidden';i.name=name;b.type='button';b.className='chip';old.replaceWith(i,b);
  chips[name]=()=>b.textContent=label(i.value);return[i,b]}
-const [pi,pb]=chip('p',v=>v?'! Priority '+v:'! Priority'),[ei,eb]=chip('every',v=>R.find(r=>r[0]==v)[1]),[ji,jb]=chip('project',v=>'# '+(v||'Inbox'));
+const [pi,pb]=chip('p',v=>v?'! Priority '+v:'! Priority'),[ei,eb]=chip('every',v=>R.find(r=>r[0]==v)[1]),[ji,jb]=chip('project',v=>tag(v||'Inbox'));
 const refresh=()=>Object.values(chips).forEach(f=>f());
-for(const [i,b,l] of [[pi,pb,()=>P],[ei,eb,()=>R],[ji,jb,()=>projects().map(p=>[p,'# '+p])]])b.onclick=()=>show(l(),v=>{i.value=v;refresh()},b);
+for(const [i,b,l] of [[pi,pb,()=>P],[ei,eb,()=>R],[ji,jb,()=>projects().map(p=>[p,tag(p)])]])b.onclick=()=>show(l(),v=>{i.value=v;refresh()},b);
 title.addEventListener('input',()=>{const m=title.value.slice(0,title.selectionStart).match(/(^|\s)([!#])([^\s!#]*)$/);if(!m)return hide();
- const q=m[3].toLowerCase(),mark=m[2];let l=mark=='!'?P.filter(x=>x[0].startsWith(q)):projects().filter(p=>p.toLowerCase().includes(q)).map(p=>[p,'# '+p]);
- if(mark=='#'&&q&&!projects().some(p=>p.toLowerCase()==q))l.push([m[3],'Create # '+m[3]]);
+ const q=m[3].toLowerCase(),mark=m[2];let l=mark=='!'?P.filter(x=>x[0].startsWith(q)):projects().filter(p=>p.toLowerCase().includes(q)).map(p=>[p,tag(p)]);
+ if(mark=='#'&&q&&!projects().some(p=>p.toLowerCase()==q))l.push([m[3],'Create '+tag(m[3])]);
  show(l,v=>{const end=title.selectionStart,start=end-m[3].length-1;const word=mark+v+' ';title.value=title.value.slice(0,start)+word+title.value.slice(end).trimStart();title.focus();title.setSelectionRange(start+word.length,start+word.length);title.dispatchEvent(new Event('input'))},title)});
 function choose(i){const x=items[i],f=pick;hide();f(x[0])}
 pop.onclick=e=>{const b=e.target.closest('[data-i]');if(b){e.stopPropagation();choose(+b.dataset.i)}};
@@ -337,7 +339,7 @@ const ap=(h,m)=>(h%12||12)+':'+m+(h<12?'am':'pm');
 const basePar=parse;parse=s=>basePar(s.replace(/(\d)\.([0-5]\d)(?=\s?[ap]m\b)/i,'$1:$2').replace(/\bat\s+(?=\d{1,2}(:\d\d)?\s?[ap]m\b)/i,'')
  .replace(/(^|\s)(?:at\s+)?([01]?\d|2[0-3]):([0-5]\d)(?!\s?[ap]m)(?=\s|$)/i,(_,a,h,m)=>a+ap(+h,m))
  .replace(/(^|\s)at\s+(1\d|2[0-3]|[1-9])(?=\s|$)/i,(_,a,h)=>a+ap(+h<8?+h+12:+h,'00')));
-const preview=()=>{const t=parse(title.value);seen.textContent=[t.date&&(t.date==today()?'Today':t.date==add(today(),1)?'Tomorrow':t.date),t.time,t.p<4&&'P'+t.p,t.every&&'every '+t.every,t.project!='Inbox'&&'#'+t.project].filter(Boolean).join('  ·  ')};
+const preview=()=>{const t=parse(title.value);seen.textContent=[t.date&&(t.date==today()?'Today':t.date==add(today(),1)?'Tomorrow':t.date),t.time,t.p<4&&'P'+t.p,t.every&&'every '+t.every,t.project!='Inbox'&&tag(t.project)].filter(Boolean).join('  ·  ')};
 title.addEventListener('input',preview);$('sheet').addEventListener('click',()=>setTimeout(preview));
 const baseOpen=openSheet;openSheet=t=>{baseOpen(t);if(t)title.value=[t.title,t.date,t.time,t.p<4?'!'+t.p:'',t.every&&'every '+t.every,t.project!='Inbox'?'#'+t.project:''].filter(Boolean).join(' ');else if(view[0]=='#')title.value='';preview()};
 const baseSubmit=form.onsubmit;form.onsubmit=e=>{const t=parse(title.value);if(t.title){const typedDay=/\b(today|tomorrow|sun|mon|tue|wed|thu|fri|sat|sunday|monday|tuesday|wednesday|thursday|friday|saturday|\d{4}-\d\d-\d\d)\b/i.test(title.value);
